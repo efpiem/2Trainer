@@ -1,0 +1,47 @@
+stages:
+- build
+- push
+- deploy
+
+image: docker:dind
+
+variables:
+  REMOTE_SERVER: "192.168.90.101"
+  REMOTE_USER: "m320870"
+  REMOTE_PATH: "/home/$REMOTE_USER/dts2"
+
+before_script:
+  - echo "$ENV_FILE_CONTENTS" > .env
+  - mkdir ./gateway/certs
+  - echo "$CERT_KEY" > ./gateway/certs/server.key
+  - echo "$CERT_CRT" > ./gateway/certs/server.crt
+
+build:
+  stage: build
+  tags:
+    - docker
+  script:
+    - chmod +x scripts/build.sh
+    - ./scripts/build.sh
+  only:
+    - main
+
+push:
+  stage: push
+  tags:
+    - docker
+  script:
+    - chmod +x scripts/push.sh
+    - ./scripts/push.sh
+  only:
+    - main
+
+deploy:
+  stage: deploy
+  tags:
+    - docker
+  script:
+    - chmod +x scripts/deploy.sh
+    - ./scripts/deploy.sh
+  only:
+    - main

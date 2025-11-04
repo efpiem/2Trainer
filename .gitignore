@@ -1,0 +1,10 @@
+*.env
+.idea
+__pycache__/
+databases/*
+rabbitmq/
+.DS_Store
+*/certs/*
+*/venv/*
+node_modules/*
+.vscode/*

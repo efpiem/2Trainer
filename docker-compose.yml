@@ -1,0 +1,306 @@
+version: '3.8'
+
+# ============================
+# Networks
+# ============================
+networks:
+  internal:
+    driver: bridge
+    internal: true
+  external:
+    driver: bridge
+    internal: false
+
+
+# ============================
+# Services
+# ============================
+services:
+  # ============================
+  # Microsservices
+  # ============================
+  profile_microsservice:
+    container_name: profile_ms
+    platform: linux/amd64
+    build:
+      context: ./microsservices/profile
+    env_file:
+      - .env
+    ports:
+      - '8000:8000'
+    volumes:
+      - ./microsservices/profile:/app
+    depends_on:
+      profile_database:
+        condition: service_healthy
+    networks:
+      internal:
+        aliases:
+          - profile
+      external:
+        aliases:
+          - profile
+      
+
+  notification_microsservice:
+    container_name: notification_ms
+    platform: linux/amd64
+    build:
+      context: ./microsservices/notification
+    env_file:
+      - .env
+    ports:
+      - '8001:8001'
+    volumes:
+      - ./microsservices/notification:/app
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      notification_database:
+        condition: service_healthy
+    networks:
+      internal:
+        aliases:
+          - notification
+      external:
+        aliases:
+          - notification
+
+  billing_microsservice:
+    container_name: billing_ms
+    platform: linux/amd64
+    build:
+      context: ./microsservices/billing
+    env_file:
+      - .env
+    ports:
+      - '8002:8002'
+    volumes:
+      - ./microsservices/billing:/app
+    depends_on:
+      billing_database:
+        condition: service_healthy
+    networks:
+      internal:
+        aliases:
+          - billing
+      external:
+        aliases:
+          - billing
+
+  class_microsservice:
+    container_name: class_ms
+    platform: linux/amd64
+    build:
+      context: ./microsservices/class
+    env_file:
+      - .env
+    ports:
+      - '8003:8003'
+    volumes:
+      - ./microsservices/class:/app
+    depends_on:
+      class_database:
+        condition: service_healthy
+    networks:
+      internal:
+        aliases:
+          - class
+      external:
+        aliases:
+          - class
+
+  # ============================
+  # RabbitMQ & Queue
+  # ============================
+  rabbitmq:
+    container_name: rabbitmq
+    image: rabbitmq:4-management
+    platform: linux/amd64
+    restart: always
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+    healthcheck:
+      test: rabbitmq-diagnostics check_port_connectivity
+      interval: 10s
+      timeout: 30s
+      retries: 20
+    volumes:
+      - ./rabbitmq:/var/lib/rabbitmq
+    depends_on:
+      - profile_database
+    networks:
+      - internal
+      - external
+
+  queue:
+    container_name: queue
+    platform: linux/amd64
+    build:
+      context: ./queue
+    env_file:
+      - .env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - internal
+      - external
+
+  # ============================
+  # Databases
+  # ============================
+  profile_database:
+    container_name: profile_db
+    image: postgres:17.0
+    platform: linux/amd64
+    restart: always
+    environment:
+      POSTGRES_DB: ${PROFILE_POSTGRES_DB}
+      POSTGRES_USER: ${PROFILE_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${PROFILE_POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${PROFILE_POSTGRES_HOST}
+      PGPORT: ${PROFILE_POSTGRES_PORT}
+    ports:
+      - '${PROFILE_POSTGRES_PORT}:${PROFILE_POSTGRES_PORT}'
+    volumes:
+      - ./databases/profile:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PROFILE_POSTGRES_USER} -d ${PROFILE_POSTGRES_DB} -h ${PROFILE_POSTGRES_HOST}"]
+      interval: 10s
+      timeout: 30s
+      retries: 15
+    networks:
+      internal:
+        aliases:
+          - profile_database
+      external:
+        aliases:
+          - profile_database
+
+  notification_database:
+    container_name: notification_db
+    image: postgres:17.0
+    platform: linux/amd64
+    restart: always
+    environment:
+      POSTGRES_DB: ${NOTIFICATION_POSTGRES_DB}
+      POSTGRES_USER: ${NOTIFICATION_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${NOTIFICATION_POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${NOTIFICATION_POSTGRES_HOST}
+      PGPORT: ${NOTIFICATION_POSTGRES_PORT}
+    ports:
+      - '${NOTIFICATION_POSTGRES_PORT}:${NOTIFICATION_POSTGRES_PORT}'
+    volumes:
+      - ./databases/notification:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NOTIFICATION_POSTGRES_USER} -d ${NOTIFICATION_POSTGRES_DB} -h ${NOTIFICATION_POSTGRES_HOST}"]
+      interval: 10s
+      timeout: 30s
+      retries: 15
+    networks:
+      internal:
+        aliases:
+          - notification_database
+      external:
+        aliases:
+          - notification_database
+
+  billing_database:
+    container_name: billing_db
+    image: postgres:17.0
+    platform: linux/amd64
+    restart: always
+    environment:
+      POSTGRES_DB: ${BILLING_POSTGRES_DB}
+      POSTGRES_USER: ${BILLING_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${BILLING_POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${BILLING_POSTGRES_HOST}
+      PGPORT: ${BILLING_POSTGRES_PORT}
+    ports:
+      - '${BILLING_POSTGRES_PORT}:${BILLING_POSTGRES_PORT}'
+    volumes:
+      - ./databases/billing:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BILLING_POSTGRES_USER} -d ${BILLING_POSTGRES_DB} -h ${BILLING_POSTGRES_HOST}"]
+      interval: 10s
+      timeout: 30s
+      retries: 15
+    networks:
+      internal:
+        aliases:
+          - billing_database
+      external:
+        aliases:
+          - billing_database
+
+  class_database:
+    container_name: class_db
+    image: postgres:17.0
+    platform: linux/amd64
+    restart: always
+    environment:
+      POSTGRES_DB: ${CLASS_POSTGRES_DB}
+      POSTGRES_USER: ${CLASS_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CLASS_POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${CLASS_POSTGRES_HOST}
+      PGPORT: ${CLASS_POSTGRES_PORT}
+    ports:
+      - '${CLASS_POSTGRES_PORT}:${CLASS_POSTGRES_PORT}'
+    volumes:
+      - ./databases/class:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CLASS_POSTGRES_USER} -d ${CLASS_POSTGRES_DB} -h ${CLASS_POSTGRES_HOST}"]
+      interval: 10s
+      timeout: 30s
+      retries: 15
+    networks:
+      internal:
+        aliases:
+          - class_database
+      external:
+        aliases:
+          - class_database
+
+  # ============================
+  # API Token
+  # ============================
+  api_token:
+    container_name: api_token
+    platform: linux/amd64
+    build:
+      context: ./api_token
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./api_token:/app
+    networks:
+      internal:
+        aliases:
+          - apitoken
+      external:
+        aliases:
+          - apitoken
+
+
+  # ============================
+  # API Gateway
+  # ============================
+  gateway:
+    container_name: gateway
+    platform: linux/amd64
+    build:
+      context: ./gateway
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf
+      - ./gateway/certs:/etc/ssl/certs
+    depends_on:
+      - profile_microsservice
+      - notification_microsservice
+    networks:
+      - internal
+      - external
